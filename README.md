@@ -43,7 +43,14 @@ swm-survey と同じ構成（静的サイト + Google Apps Script → スプレ�
    - **全画面を終了（Esc キー）すると一時停止**。「▶ 再開」で全画面に戻って続きから再生、「この条件を終了」で中止
    - 中止・中断した条件は「↻ 最初から」でやり直すか、「実施せず次へ」
    - 第1〜3条件の後は5分の休憩画面（カウントダウン）。次の条件は実験者が ▶ を押すまで始まらない
-4. **全条件終了**：「全条件終了」と表示 → 主観評価アンケートへ
+4. **全条件終了** →「アンケートへ進む」
+5. **アンケート**（参加者）：作業1〜4（＝第1〜第4条件）について1ページずつ、同じ質問に回答 →「送信」
+   - A：Q1 タスクに集中しやすい／Q2 タスクがあと10分延びても続けられる／Q3 タスク中に、モチベーションの維持ができました
+   - B：Q4 音環境は集中に役立った／Q5 音環境によって作業が妨げられた／Q6 音環境は快適だった
+   - C：Q7 映像内の人物が作業していることを実感できた／Q8 映像内の人物の様子で自分も作業に取り組もうという気持ちになった
+   - D．作業全体の評価：Q9 個人作業を行う環境として適していた
+   - E．自由記述：Q10（任意）
+   - Q1〜Q9 は5段階（1：全く当てはまらない 〜 5：とても当てはまる）で必須
 
 画面には条件ID・音声設定・タイマーを表示しない（参加者・実験者とも同じ画面を見る）。再生エラー等は再生画面にメッセージで表示し、記録（`events`）に残す。
 
@@ -75,16 +82,12 @@ GitHub のファイル上限は1ファイル 100MB（超える場合は圧縮す
 
 ## 記録されるデータ（シート）
 
-- `sessions`（1行 = 1参加者、全条件終了時）：`participant_id`, `group`, `group_method`, `auto_group`, `assigned_order`, `planned_order`, `actual_order`, `run_sequence`, `status`（completed / incomplete）, `master_volume`（0〜100）, `master_gain`, `volume_confirmed_at`, `volume_history`, `order_changes`, 実施順番ごと（`pos1_`〜`pos4_`）：`condition`, `work_sound`, `rain_sound`, `start_at`, `end_at`, `work_sec`（実作業時間）, `status`, `attempts`, `pauses`、`events`, `files`, `debug` など
+- `sessions`（1行 = 1参加者、アンケート送信時）：`participant_id`, `group`, `group_method`, `auto_group`, `assigned_order`, `planned_order`, `actual_order`, `run_sequence`, `status`（completed / incomplete）, `master_volume`（0〜100）, `master_gain`, `volume_confirmed_at`, `volume_history`, `order_changes`, 実施順番ごと（`pos1_`〜`pos4_`）：`condition`, `work_sound`, `rain_sound`, `start_at`, `end_at`, `work_sec`（実作業時間）, `status`, `attempts`, `pauses`、`events`, `files`, `debug` など
 - `conditions`（1行 = 1条件の実施）：`position`（実施順番）, `condition_id`, `work_sound`, `rain_sound`, `master_volume`, `start_at`, `end_at`, `actual_work_sec`, `end_reason`, `status`（completed / aborted / interrupted）, `pause_count`, `fullscreen`, `events`（一時停止・再開・エラー等）, `video_file`, `work_sound_file`, `rain_sound_file`
 - `volume`：音量確定時の値・再生回数・調整履歴
 - `assignments`：順序グループの割当（自動割当の集計に使用）
 
-アンケートの「第1〜第4条件」は `sessions` の `pos1_condition`〜`pos4_condition` で条件IDに対応づける。
-
-## 主観評価アンケート
-
-`config.js` の `questionnaireUrl` にURLを書くと、終了画面に「アンケートへ進む」ボタンが出る。`{pid}` `{order}` `{group}` は参加者ID・条件順序（例 `A-B-D-C`）・グループに置き換わる（Google フォームの事前入力URLに使える）。
+アンケートの回答も `sessions` に入る：実施順番ごと `pos1_q1`〜`pos4_q10`（`pos1_condition` が第1条件の条件ID）と、条件IDごと `A_q1`〜`D_q10`（`A_position` がその条件の実施順番）。`survey_started_at`, `survey_submitted_at` も記録。`sessions` の行はアンケート送信時に書き込まれる。
 
 ## URL パラメータ
 

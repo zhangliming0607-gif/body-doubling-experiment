@@ -23,7 +23,32 @@
   const RUN_TEXT = '画面を正面に置き、映像が流れている間は、手元の作業に取り組んでください。\n映像は実験者が開始します。開始すると全画面で始まり、約15分後に自動で終了します。';
   const BREAK_TEXT = '休憩時間です。画面から離れて休んでいただいて構いません。\n次の作業は、実験者の合図で始まります。';
   const BREAK_DONE_TEXT = '休憩が終了しました。実験者の指示をお待ちください。';
-  const DONE_TEXT = 'すべての作業が終了しました。お疲れさまでした。\nこのあと、アンケートにお答えください。';
+  const FINISHED_TEXT = 'すべての作業が終了しました。お疲れさまでした。\nこのあと、4回の作業それぞれについてアンケートにお答えください。';
+  const DONE_TEXT = 'アンケートへのご回答ありがとうございました。\n以上で実験は終了です。';
+
+  /* ---------- アンケート（4条件終了後にまとめて、作業1〜4それぞれについて回答） ---------- */
+  const SURVEY_TITLE = 'アンケート';
+  const SURVEY_TEXT = 'これから、先ほど行った4回の作業それぞれについてお伺いします。\n各ページに示す回の作業のときの環境を思い出して、ご自身の印象に最も近い選択肢をお選びください。\n回答に正解・不正解はありません。';
+  const AGREE = ['全く当てはまらない', 'とても当てはまる'];
+  const SURVEY = [
+    { title: 'A', items: [
+      { key: 'q1', text: 'Q1．タスクに集中しやすい。' },
+      { key: 'q2', text: 'Q2．タスクがあと10分延びても続けられる。' },
+      { key: 'q3', text: 'Q3．タスク中に、モチベーションの維持ができました。' }] },
+    { title: 'B', items: [
+      { key: 'q4', text: 'Q4．提示された音環境は、作業に集中するうえで役立った。' },
+      { key: 'q5', text: 'Q5．提示された音環境によって、作業が妨げられたと感じた。' },
+      { key: 'q6', text: 'Q6．提示された音環境は、作業を行ううえで快適だった。' }] },
+    { title: 'C', items: [
+      { key: 'q7', text: 'Q7．映像内の人物が作業していることを実感できた。' },
+      { key: 'q8', text: 'Q8．映像内の人物が作業している様子によって、自分も作業に取り組もうという気持ちになった。' }] },
+    { title: 'D．作業全体の評価', items: [
+      { key: 'q9', text: 'Q9．先ほどの環境は、個人作業を行う環境として適していた。' }] },
+    { title: 'E．自由記述', items: [
+      { key: 'q10', text: 'Q10．先ほどの作業環境について、集中しやすかった点や気になった点があれば、自由に記入してください。', free: true }] }
+  ];
+  const SCALE_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9'];
+  const NTH = ['1回目（最初）', '2回目', '3回目', '4回目（最後）'];
 
   /* ---------- 状態 ---------- */
   const app = document.getElementById('app');
@@ -103,6 +128,18 @@
   }
   function opt(type, name, value, label, on) {
     return '<label class="opt' + (on ? ' on' : '') + '"><input type="' + type + '" name="' + esc(name) + '" value="' + esc(value) + '"' + (on ? ' checked' : '') + '><span>' + label + '</span></label>';
+  }
+  function scale(name, labels, current) {
+    let h = '<div class="scale"><div class="scale-labels"><span>1：' + esc(labels[0]) + '</span><span>5：' + esc(labels[1]) + '</span></div><div class="scale-opts">';
+    for (let i = 1; i <= 5; i++) {
+      h += '<label class="scale-opt' + (current === i ? ' on' : '') + '"><input type="radio" name="' + esc(name) + '" value="' + i + '"' + (current === i ? ' checked' : '') + '><span>' + i + '</span></label>';
+    }
+    return h + '</div></div>';
+  }
+  function textArea(id, value) { return '<textarea id="' + esc(id) + '" placeholder="回答を入力">' + esc(value || '') + '</textarea>'; }
+  function clearRequired(qid) {
+    const q = $('#q-' + qid); if (!q) return;
+    q.classList.remove('invalid'); const e = q.querySelector('.qerr'); if (e) e.classList.add('hidden');
   }
   function bindChoices(root, onChange) {
     root.addEventListener('change', e => {
@@ -324,6 +361,8 @@
       case 'setup': return renderSetup();
       case 'sound': return renderSound();
       case 'run': return renderRun();
+      case 'finished': return renderFinished();
+      case 'survey': return renderSurvey();
       case 'done': return renderDone();
       default: S.step = S.group ? 'sound' : 'setup'; return render();
     }
@@ -554,10 +593,42 @@
     save(); render();
   }
   function finishSession() {
-    S.step = 'done'; S.phase = 'done'; S.completedAt = iso();
+    S.step = 'finished'; S.phase = 'done'; S.completedAt = iso();
     S.status = [1, 2, 3, 4].every(p => S.runs.some(r => r.position === p && r.status === 'completed')) ? 'completed' : 'incomplete';
     logEv('session_end', S.status === 'completed' ? '全条件終了' : '未完了の条件あり');
-    enqueue('session');
+  }
+
+  function renderFinished() {
+    el('<div class="card done"><h1>' + (S.status === 'completed' ? '全条件終了' : '実験終了') + '</h1><p class="desc">' + esc(FINISHED_TEXT) + '</p>' +
+      '<div class="actions" style="justify-content:center"><button class="btn primary" id="next">アンケートへ進む</button></div></div>');
+    $('#next').onclick = () => { S.survey = S.survey || {}; S.si = 0; S.surveyStartedAt = S.surveyStartedAt || iso(); go('survey'); };
+  }
+
+  function renderSurvey() {
+    const pos = S.si + 1;
+    const a = S.survey[pos] || (S.survey[pos] = {});
+    el((S.si === 0 ? '<div class="card"><h2>' + SURVEY_TITLE + '</h2><p class="desc">' + esc(SURVEY_TEXT) + '</p></div>' : '') +
+      '<div class="card"><p class="progress">' + pos + ' / 4</p><p class="q-title">作業' + pos + 'について</p>' +
+      '<p class="desc task">' + NTH[S.si] + 'の作業のときの環境を思い出して、回答してください。</p></div>' +
+      SURVEY.map(sec => '<div class="card"><h3>' + esc(sec.title) + '</h3>' + sec.items.map(it => it.free
+        ? qBlock(it.key, it.text, false, textArea(it.key, a[it.key]))
+        : qBlock(it.key, it.text, true, scale(it.key, AGREE, a[it.key]))).join('') + '</div>').join('') +
+      '<div class="card"><div class="actions" style="margin-top:0">' + (S.si > 0 ? '<button class="btn" id="back">戻る</button>' : '') +
+      '<button class="btn primary" id="next">' + (S.si < 3 ? '次へ' : '送信') + '</button></div></div>');
+    window.scrollTo(0, 0);
+    bindChoices(PAGE, (name, value) => { a[name] = Number(value); clearRequired(name); save(); });
+    $('#q10').addEventListener('input', () => { a.q10 = $('#q10').value; save(); });
+    if ($('#back')) $('#back').onclick = () => { S.si -= 1; save(); render(); };
+    $('#next').onclick = () => {
+      const missing = SCALE_KEYS.filter(k => !a[k]);
+      if (missing.length) return markRequired(missing[0]);
+      a.answeredAt = iso();
+      if (S.si < 3) { S.si += 1; save(); render(); return; }
+      S.surveySubmittedAt = iso();
+      logEv('survey_submit', 'アンケート回答');
+      enqueue('session');
+      go('done');
+    };
   }
 
   // 作業タイマー：実際の再生時間で進む（一時停止中・読み込み待ちの間は止まる）
@@ -593,16 +664,13 @@
   }
 
   function renderDone() {
-    const qurl = CFG.questionnaireUrl ? CFG.questionnaireUrl.replace(/\{pid\}/g, encodeURIComponent(S.pid))
-      .replace(/\{order\}/g, encodeURIComponent(S.plannedOrder.join('-'))).replace(/\{group\}/g, encodeURIComponent(S.group)) : '';
     const mine = queue.filter(q => q.sessionId === S.sessionId);
     const unsent = mine.filter(q => !q.sent).length;
     let data = '';
     if (!CFG.endpoint) data = '<p class="sub">送信先が未設定のため、データを保存して回収してください。</p>';
     else if (unsent) data = '<p class="error">記録の一部（' + unsent + ' 件）を送信できていません。「再送信」を押すか、データを保存して回収してください。</p>';
     else if (flushing) data = '<p class="sub">記録を送信中…</p>';
-    el('<div class="card done"><h1>' + (S.status === 'completed' ? '全条件終了' : '実験終了') + '</h1><p class="desc">' + esc(DONE_TEXT) + '</p>' +
-      (qurl ? '<div class="actions" style="justify-content:center"><a class="btn primary" href="' + esc(qurl) + '">アンケートへ進む</a></div>' : '') +
+    el('<div class="card done"><h1>' + esc(CFG.title) + '</h1><p class="desc">' + esc(DONE_TEXT) + '</p>' +
       data +
       ((!CFG.endpoint || unsent) ? '<div class="actions" style="justify-content:center">' + (unsent && CFG.endpoint ? '<button class="btn primary" id="resend">再送信</button>' : '') +
         '<button class="btn" id="dl-json">JSON 保存</button><button class="btn" id="dl-csv">CSV 保存</button></div>' : '') +
@@ -647,7 +715,17 @@
         r['pos' + p + '_start_at'] = x.startAt || ''; r['pos' + p + '_end_at'] = x.endAt || ''; r['pos' + p + '_work_sec'] = x.actualWorkSec != null ? x.actualWorkSec : '';
         r['pos' + p + '_status'] = x.status || 'not_run'; r['pos' + p + '_attempts'] = S.runs.filter(y => y.position === p).length;
         r['pos' + p + '_pauses'] = x.pauseCount != null ? x.pauseCount : '';
+        const ans = (S.survey || {})[p] || {};
+        SCALE_KEYS.concat(['q10']).forEach(k => { r['pos' + p + '_' + k] = ans[k] != null ? ans[k] : ''; });
       });
+      // 条件IDごと（A_q1 … D_q10）：第何条件だったかに関わらず条件で集計できるように
+      COND_IDS.forEach(c => {
+        const p = [1, 2, 3, 4].find(q => r['pos' + q + '_condition'] === c);
+        const ans = p ? ((S.survey || {})[p] || {}) : {};
+        r[c + '_position'] = p || '';
+        SCALE_KEYS.concat(['q10']).forEach(k => { r[c + '_' + k] = ans[k] != null ? ans[k] : ''; });
+      });
+      r.survey_started_at = S.surveyStartedAt || ''; r.survey_submitted_at = S.surveySubmittedAt || '';
       r.events = S.events; r.files = S.files; r.user_agent = navigator.userAgent; r.screen = screen.width + 'x' + screen.height;
     }
     return r;

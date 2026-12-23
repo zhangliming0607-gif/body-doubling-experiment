@@ -42,10 +42,5 @@ window.EXP_CONFIG = {
     G2: ["B", "C", "A", "D"],
     G3: ["C", "D", "B", "A"],
     G4: ["D", "A", "C", "B"]
-  },
-
-  // ===== 全条件終了後の主観評価アンケート =====
-  // 例: "https://docs.google.com/forms/d/e/xxxx/viewform?usp=pp_url&entry.111={pid}"
-  // {pid} 参加者ID / {order} 条件順序（例 A-B-D-C）/ {group} 順序グループ に置き換わる。空ならボタンは出ない。
-  questionnaireUrl: ""
+  }
 };
