@@ -601,29 +601,38 @@
   function renderFinished() {
     el('<div class="card done"><h1>' + (S.status === 'completed' ? '全条件終了' : '実験終了') + '</h1><p class="desc">' + esc(FINISHED_TEXT) + '</p>' +
       '<div class="actions" style="justify-content:center"><button class="btn primary" id="next">アンケートへ進む</button></div></div>');
-    $('#next').onclick = () => { S.survey = S.survey || {}; S.si = 0; S.surveyStartedAt = S.surveyStartedAt || iso(); go('survey'); };
+    $('#next').onclick = () => { S.survey = S.survey || {}; S.si = 0; S.sj = 0; S.surveyStartedAt = S.surveyStartedAt || iso(); go('survey'); };
   }
 
+  // 1ページ = 1作業の1セクション（作業1のA→B→C→D→E → 作業2のA→…）
   function renderSurvey() {
-    const pos = S.si + 1;
+    S.sj = S.sj || 0;
+    const pos = S.si + 1, sec = SURVEY[S.sj], nSec = SURVEY.length;
     const a = S.survey[pos] || (S.survey[pos] = {});
-    el((S.si === 0 ? '<div class="card"><h2>' + SURVEY_TITLE + '</h2><p class="desc">' + esc(SURVEY_TEXT) + '</p></div>' : '') +
-      '<div class="card"><p class="progress">' + pos + ' / 4</p><p class="q-title">作業' + pos + 'について</p>' +
-      '<p class="desc task">' + NTH[S.si] + 'の作業のときの環境を思い出して、回答してください。</p></div>' +
-      SURVEY.map(sec => '<div class="card"><h3>' + esc(sec.title) + '</h3>' + sec.items.map(it => it.free
+    const pageNo = S.si * nSec + S.sj + 1, pageAll = 4 * nSec;
+    const last = S.si === 3 && S.sj === nSec - 1;
+    el((pageNo === 1 ? '<div class="card"><h2>' + SURVEY_TITLE + '</h2><p class="desc">' + esc(SURVEY_TEXT) + '</p></div>' : '') +
+      '<div class="card"><p class="progress">' + pageNo + ' / ' + pageAll + '</p><p class="q-title">作業' + pos + 'について（' + (S.sj + 1) + ' / ' + nSec + '）</p>' +
+      '<p class="desc task">' + NTH[S.si] + 'の作業のときの環境を思い出して、回答してください。</p>' +
+      '<div class="q"><h3>' + esc(sec.title) + '</h3></div>' +
+      sec.items.map(it => it.free
         ? qBlock(it.key, it.text, false, textArea(it.key, a[it.key]))
-        : qBlock(it.key, it.text, true, scale(it.key, AGREE, a[it.key]))).join('') + '</div>').join('') +
-      '<div class="card"><div class="actions" style="margin-top:0">' + (S.si > 0 ? '<button class="btn" id="back">戻る</button>' : '') +
-      '<button class="btn primary" id="next">' + (S.si < 3 ? '次へ' : '送信') + '</button></div></div>');
+        : qBlock(it.key, it.text, true, scale(it.key, AGREE, a[it.key]))).join('') +
+      '<div class="actions">' + (pageNo > 1 ? '<button class="btn" id="back">戻る</button>' : '') +
+      '<button class="btn primary" id="next">' + (last ? '送信' : '次へ') + '</button></div></div>');
     window.scrollTo(0, 0);
     bindChoices(PAGE, (name, value) => { a[name] = Number(value); clearRequired(name); save(); });
-    $('#q10').addEventListener('input', () => { a.q10 = $('#q10').value; save(); });
-    if ($('#back')) $('#back').onclick = () => { S.si -= 1; save(); render(); };
+    if ($('#q10')) $('#q10').addEventListener('input', () => { a.q10 = $('#q10').value; save(); });
+    if ($('#back')) $('#back').onclick = () => {
+      if (S.sj > 0) S.sj -= 1; else { S.si -= 1; S.sj = nSec - 1; }
+      save(); render();
+    };
     $('#next').onclick = () => {
-      const missing = SCALE_KEYS.filter(k => !a[k]);
-      if (missing.length) return markRequired(missing[0]);
+      const missing = sec.items.filter(it => !it.free && !a[it.key]);
+      if (missing.length) return markRequired(missing[0].key);
+      if (S.sj < nSec - 1) { S.sj += 1; save(); render(); return; }
       a.answeredAt = iso();
-      if (S.si < 3) { S.si += 1; save(); render(); return; }
+      if (S.si < 3) { S.si += 1; S.sj = 0; save(); render(); return; }
       S.surveySubmittedAt = iso();
       logEv('survey_submit', 'アンケート回答');
       enqueue('session');
