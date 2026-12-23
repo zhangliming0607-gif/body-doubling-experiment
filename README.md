@@ -1,22 +1,18 @@
-# Body Doubling 実験システム
+# Body Doubling 実験 — 実験用Webシステム
 
-Body Doubling 環境における聴覚情報（作業音・雨音）の影響を検証する実験用の静的サイト（GitHub Pages）。
-2要因4条件の被験者内計画、Williams Design によるカウンターバランス、15分作業＋5分休憩×4条件。
+Body Doubling 環境における聴覚情報（作業音・雨音）の影響を検証する実験システム。
+swm-survey と同じ構成（静的サイト + Google Apps Script → スプレッドシート、1ページアプリ、全画面再生）で、機能と流れは「実験システム設計書」に従う。
 
 ## 構成
 
 | ファイル | 役割 |
 |---|---|
-| `index.html` / `app.js` | **実験者画面**：参加者ID・順序割当・進行・タイマー・ログ・データ書き出し・Google フォーム送信 |
-| `participant.html` / `participant.js` | **参加者画面**：映像と音声の再生のみ（条件ID・音声設定・操作ボタンは表示しない） |
-| `common.js` / `style.css` | 共通処理・スタイル |
-| `config.js` | 設定（時間、ファイルパス、条件、順序グループ、Google フォーム、アンケートURL） |
+| `index.html` / `style.css` / `app.js` | 実験画面本体（1ページアプリ） |
+| `config.js` | 設定。**データ送信先 `endpoint`（Apps Script の URL）をここに書く**。時間・ファイル・条件・順序グループ・アンケートURLもここ |
 | `media/` | 映像・音声ファイルの置き場所（**未準備**） |
-| `apps-script/setupForm.gs` | ログ受信用の Google フォーム＋回答スプレッドシートを自動作成するスクリプト |
+| `apps-script/Code.gs` | データを Google スプレッドシートに書き込む Apps Script |
 
-実験者画面と参加者画面は同じPC・同じブラウザの別ウィンドウで、`BroadcastChannel` で通信する（サーバー不要）。
-
-## 条件
+## 条件と順序
 
 | 条件ID | 作業音 | 雨音 |
 |---|---|---|
@@ -32,69 +28,75 @@ Body Doubling 環境における聴覚情報（作業音・雨音）の影響を
 | G3 | C | D | B | A |
 | G4 | D | A | C | B |
 
-- 自動割当：これまでの割当数（テスト記録・破棄を除く、このブラウザに保存された記録）が最も少ないグループ。同数なら G1→G4 の順
-- 実験者は作成前にグループを手動指定でき、開始前（実施中は未実施の位置のみ）に順序を手動変更できる。変更は `order_changes` に記録
-- 「割り当てた順序」(`assigned_order`)、「予定順序」(`planned_order`)、「実際の実施順序」(`actual_order`, `run_sequence`) をすべて記録
+- 自動割当：スプレッドシートの `assignments` シートを集計し（参加者IDごとに最新の割当、debug を除く）、最も人数の少ないグループ。同数なら G1→G4。送信先未設定・通信不可のときはこのブラウザの記録で集計
+- 実験者は手動でグループを指定でき、実施前の位置の条件順序を「実験者用情報」から変更できる（`order_changes` に記録）
+- 割り当てた順序 `assigned_order`、予定順序 `planned_order`、実際に完了した順序 `actual_order`、やり直しを含む全実施順 `run_sequence` を記録
+
+## 実験の流れ
+
+1. **参加者の登録**（実験者）：参加者ID → 順序グループが割り当てられる
+2. **機器・映像の確認**（実験者）：映像・音声の読み込み状態の確認、再生機器のチェック（全項目チェックで次へ）
+3. **音量の確認**（参加者）：「▶ 再生」で音声を聞き、スライダー（マスター音量のみ）で調整 →「この音量で確定」。作業音と雨音の相対レベルは固定。確定後は全4条件に同じ音量を適用し、変更不可（再調整させる場合は実験者操作で、履歴に残る）
+4. **作業 1〜4**：実験者が ▶ を押すと**映像が全画面で先頭から始まり**、条件に応じた音声が同時に流れる
+   - 作業タイマーは実際の再生時間で進み（一時停止・読み込み待ちの間は止まる）、15分で自動停止し全画面を終了
+   - **全画面を終了（Esc キー）すると一時停止**。「▶ 再開」で全画面に戻って続きから再生、「この条件を終了」で中止
+   - 中止・中断した条件は「↻ 最初から」でやり直すか、「実施せず次へ」
+   - 第1〜3条件の後は5分の休憩画面（カウントダウン）。次の条件は実験者が ▶ を押すまで始まらない
+5. **全条件終了**：「全条件終了」と表示 → 主観評価アンケートへ
+
+参加者が見る画面には条件ID・音声設定は表示しない。各画面の下の「実験者用情報（参加者に見せない）」を開くと、参加者ID・グループ・条件順序・現在の条件ID・作業／休憩タイマー・ファイル状態・エラー・イベント記録・データ保存が見られる（普段は閉じておく）。
+
+途中でブラウザを閉じても、同じブラウザで開き直すと「続きから」で再開できる（localStorage）。作業途中で閉じた条件は「中断」として記録し、最初からやり直す。
 
 ## 映像・音声（未準備 → 用意できたら）
 
 `media/` に置き、`config.js` の `media` を合わせる。
 
 - `video`：全条件共通の映像（例 `media/video.mp4`）。15分より短い場合は `loopVideo: true` でループ
-- `workSound`：`"video"` なら映像ファイル自身の音声トラックを作業音として使う（同期ずれが起きないので推奨）。別ファイルにする場合はパスを書く（映像と同じ長さ。再生中に自動で同期補正）
+- `workSound`：`"video"` なら映像ファイル自身の音声トラックを作業音として使う（同期ずれなし・推奨）。別ファイルの場合はパスを書く（映像と同じ長さ。再生中に自動で同期補正）
 - `rainSound`：雨音（ループ再生）
 - `volumeCheck`：音量確認用音声。空なら作業音＋雨音（条件Dと同じミックス）で確認
-- `gains`：作業音と雨音の相対レベル（参加者は変更不可）
+- `gains`：作業音と雨音の相対レベル
 
-GitHub のファイル上限は1ファイル 100MB。大きい映像はサイトに置かず、実験者画面の「ローカルのファイルを使う」で実験PC上のファイルを選ぶこともできる（オフラインでも再生可。ページ再読み込みで解除されるので選び直す）。
+GitHub のファイル上限は1ファイル 100MB。大きい映像は「機器・映像の確認」画面の「このPCのファイルを選ぶ」で実験PC上のファイルを直接使える（再読み込みすると選び直し）。
 
-素材が無くても、セッション作成時に「デモ素材を使う」「時間短縮テスト」をオンにすると全体の流れを確認できる（テスト記録として保存・送信される。`test_mode=1`）。
+※ PC のシステム音量は実験者が所定の値に固定しておくこと（ブラウザからは固定できないため、チェック項目に入れている）。
 
-## 実施手順
+## データの送信先（Google Apps Script）の設定
 
-1. 実験PCで `index.html`（実験者画面）を開く
-2. 参加者IDを入力 →「セッションを作成」（順序グループが割り当てられる）
-3. 「参加者画面を開く」→ 開いたウィンドウを参加者用モニターへ移し、「クリックして準備」をクリック（全画面になる）
-4. 右側で映像・音声が「読み込み済み」か確認、機器確認のチェック
-5. 「参加者画面に音量確認を表示」→ 参加者が再生・調整して「この音量で確定」（マスター音量のみ。以後固定、全条件に同じ値を適用。再調整させる場合はロック解除が履歴に残る）
-6. 「実験を開始する」→ 各条件で「▶ 第n条件を開始」
-   - 映像と音声を先頭から同時再生、15分（実再生時間）で自動停止
-   - 一時停止／再開／終了（中止）。中止・中断した条件は「最初からやり直す」か「実施せず次へ」
-   - 第1〜3条件の後は5分の休憩タイマーが自動で始まる。次の条件は実験者が開始する（自動開始しない）
-7. 全条件終了 →「全条件終了」の表示と、第1〜第4条件と条件IDの対応表。主観評価アンケートへ
+1. Google スプレッドシートを新規作成
+2. 「拡張機能」→「Apps Script」を開き、`apps-script/Code.gs` の内容を貼り付けて保存
+3. 「デプロイ」→「新しいデプロイ」→ 種類「ウェブアプリ」、実行ユーザー「自分」、アクセス「全員」→ デプロイ → 承認
+4. 表示された `https://script.google.com/macros/s/…/exec` を `config.js` の `endpoint` に貼り付けて push
 
-※ PC のシステム音量は実験者が所定の値に固定しておくこと（ブラウザからは変更を禁止できないため）。
-※ 実験者画面を誤って再読み込みしても、参加者画面の再生は続き、進行状況は復元される。参加者画面が閉じられた場合はその条件を「中断」として記録する。
+`endpoint` が空、または送信に失敗した場合もデータはブラウザに保存され、「実験者用情報」から JSON / CSV で保存できる。未送信分は30秒ごとに自動で再送する。
 
-## データ
+## 記録されるデータ（シート）
 
-すべて実験PCのブラウザ（localStorage）に保存され、実験者画面から JSON / CSV（1行＝1条件の実施）で書き出せる。
-加えて `config.js` の `googleForm` を設定すると、以下のタイミングで Google フォームに自動送信する（送信できなかった分は30秒ごとに再送）。
+- `sessions`（1行 = 1参加者、全条件終了時）：`participant_id`, `group`, `group_method`, `auto_group`, `assigned_order`, `planned_order`, `actual_order`, `run_sequence`, `status`（completed / incomplete）, `master_volume`（0〜100）, `master_gain`, `volume_confirmed_at`, `volume_history`, `order_changes`, 実施順番ごと（`pos1_`〜`pos4_`）：`condition`, `work_sound`, `rain_sound`, `start_at`, `end_at`, `work_sec`（実作業時間）, `status`, `attempts`, `pauses`、`events`, `files`, `debug` など
+- `conditions`（1行 = 1条件の実施）：`position`（実施順番）, `condition_id`, `work_sound`, `rain_sound`, `master_volume`, `start_at`, `end_at`, `actual_work_sec`, `end_reason`, `status`（completed / aborted / interrupted）, `pause_count`, `fullscreen`, `events`（一時停止・再開・エラー等）, `video_file`, `work_sound_file`, `rain_sound_file`
+- `volume`：音量確定時の値・再生回数・調整履歴
+- `assignments`：順序グループの割当（自動割当の集計に使用）
 
-| record_type | タイミング |
-|---|---|
-| `volume` | 音量確定時 |
-| `condition` | 各条件の終了・中止・中断時 |
-| `session` | 全条件終了時（`payload` にセッション全体の JSON） |
+アンケートの「第1〜第4条件」は `sessions` の `pos1_condition`〜`pos4_condition` で条件IDに対応づける。
 
-主な項目：`participant_id`, `group`, `assigned_order`, `planned_order`, `actual_order`, `position`（実施順番）, `condition_id`, `work_sound`, `rain_sound`, `master_volume`（0〜100）, `master_gain`, `volume_confirmed_at`, `volume_history`, `start_at`, `end_at`, `actual_work_sec`, `end_reason`, `status`, `pause_count`, `events`（一時停止・再開・エラー）, `video_file` など, `completion_status`, `test_mode`。
+## 主観評価アンケート
 
-### Google フォームの設定
+`config.js` の `questionnaireUrl` にURLを書くと、終了画面に「アンケートへ進む」ボタンが出る。`{pid}` `{order}` `{group}` は参加者ID・条件順序（例 `A-B-D-C`）・グループに置き換わる（Google フォームの事前入力URLに使える）。
 
-1. https://script.google.com/ で新しいプロジェクトを作り、`apps-script/setupForm.gs` を貼り付けて保存
-2. `setupForm` を実行（初回は承認）
-3. 実行ログに出る `googleForm: {...}` を `config.js` の `googleForm` に貼り替えて push
+## URL パラメータ
 
-### 主観評価アンケート
-
-`config.js` の `questionnaireUrl` にアンケート（Google フォーム等）のURLを書くと、終了画面にボタンが出る。`{pid}` `{order}` `{group}` は参加者ID・条件順序（例 `A-B-D-C`）・グループに置き換わるので、Google フォームの事前入力URLに使うと、回答と第1〜第4条件を正しく対応づけられる。
+- `?pid=P01` 参加者IDを事前入力した状態で開く
+- `?debug=1` 動作確認用。「デモ素材を使う」（映像・音声が未準備でも流れを確認できる）「時間短縮（作業20秒・休憩10秒）」を選べ、確認・音量の必須チェックも省略される。記録には `debug=1` が付き、自動割当の集計からも除外。保存領域も通常モードとは別
 
 ## ローカル確認
 
 ```sh
-python3 -m http.server 8000   # → http://localhost:8000/
+python3 -m http.server 8000
+# → http://localhost:8000/?debug=1
 ```
 
 ## デプロイ
 
-GitHub Pages（`main` ブランチ直下）。変更後は `index.html` / `participant.html` の `?v=` を上げてから push。
+GitHub Pages（`main` ブランチ直下）。ファイルを変更したら commit → push で数十秒後に反映。
+`index.html` の `style.css?v=…` / `config.js?v=…` / `app.js?v=…` の版番号を更新してから push すると、ブラウザが確実に新しいファイルを読み込む。

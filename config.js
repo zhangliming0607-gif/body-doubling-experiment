@@ -1,17 +1,21 @@
-// Body Doubling 実験システム — 設定ファイル
+// Body Doubling 実験システムの設定ファイル
 window.EXP_CONFIG = {
+  // Google Apps Script ウェブアプリのURL（/exec で終わるもの）。
+  // 空のままだと、データはサーバーに送信されず、ブラウザに保存 → 最後に JSON / CSV ダウンロードで回収する方式になります。
+  endpoint: "",
+
   title: "Body Doubling 実験",
 
   // 時間（秒）
   workSec: 15 * 60,   // 1条件の作業時間
   breakSec: 5 * 60,   // 条件間の休憩
-  // 「時間短縮テスト」をオンにしたときの時間（動作確認用）
+  // ?debug=1 で「時間短縮テスト」をオンにしたときの時間
   fastTest: { workSec: 20, breakSec: 10 },
 
-  // ===== 映像・音声ファイル（まだ未準備：media/ に置いてパスを合わせる） =====
+  // ===== 映像・音声ファイル（未準備：media/ に置いてファイル名を合わせる） =====
   media: {
     video: "media/video.mp4",      // 全条件共通の Body Doubling 映像
-    // 作業音： "video" = 映像ファイルに含まれる音声トラックを作業音として使う（映像と完全に同期）
+    // 作業音： "video" = 映像ファイル自身の音声トラックを作業音として使う（映像と完全に同期）
     //          別ファイルにする場合はパスを書く（例 "media/work.mp3"。映像と同じ長さにすること）
     workSound: "video",
     rainSound: "media/rain.mp3",   // 雨音（ループ再生）
@@ -22,7 +26,7 @@ window.EXP_CONFIG = {
   gains: { work: 1.0, rain: 1.0 },
   // 音量スライダーの初期値（0〜100）
   volumeInitial: 50,
-  // 映像が15分より短い場合に先頭からループするか
+  // 映像が作業時間より短い場合に先頭からループするか
   loopVideo: true,
 
   // ===== 実験条件 =====
@@ -40,17 +44,8 @@ window.EXP_CONFIG = {
     G4: ["D", "A", "C", "B"]
   },
 
-  // ===== ログ送信先 Google フォーム =====
-  // apps-script/setupForm.gs の setupForm() を実行すると、ここに貼る内容がログに出力される。
-  // action が空なら送信せず、実験者画面から JSON / CSV を保存して回収する。
-  googleForm: {
-    action: "",
-    entries: {}
-  },
-
   // ===== 全条件終了後の主観評価アンケート =====
   // 例: "https://docs.google.com/forms/d/e/xxxx/viewform?usp=pp_url&entry.111={pid}"
-  // {pid} は参加者ID、{order} は条件順序（例 A-B-D-C）、{group} は順序グループに置き換わる。
-  // 空ならボタンは表示しない。
+  // {pid} 参加者ID / {order} 条件順序（例 A-B-D-C）/ {group} 順序グループ に置き換わる。空ならボタンは出ない。
   questionnaireUrl: ""
 };
