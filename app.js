@@ -16,13 +16,6 @@
 
   /* ---------- 文言 ---------- */
   const SETUP_TEXT = '【実験者が操作します】\n参加者IDを入力すると、条件の提示順序（順序グループ）が割り当てられます。';
-  const CHECK_TEXT = '【実験者が操作します】\n映像・音声ファイルの読み込みと、再生機器を確認してください。';
-  const CHECKS = [
-    '**ヘッドホン（またはスピーカー）**が接続され、音が出ることを確認した',
-    'PCの**システム音量**を所定の値に固定した（実験中は変更しない）',
-    '通知・スリープ・自動アップデートなど、**作業を妨げる表示**を止めた',
-    '参加者の手元に**作業課題**を用意した'
-  ];
   const SOUND_TITLE = '音量の確認';
   const SOUND_TEXT = 'これから、実験中に流れる音声の音量を確認します。\n「▶ 再生」を押して音声を聞き、スライダーで**無理なく聞こえる、作業の妨げにならない音量**に調整してください。\n調整が終わりましたら「この音量で確定」を押してください。**確定後は、実験の終わりまで音量を変更できません。**';
   const SOUND_NOTE = '※ 作業中に聞こえる音は、場面によって異なります。音が聞こえない場面があっても機器の不具合ではありませんので、音量はそのままにしてください。';
@@ -47,7 +40,7 @@
       version: 1, debug: DEBUG, sessionId: uid(), createdAt: iso(), step: 'setup',
       pid: PARAMS.get('pid') || '', groupChoice: 'auto', demo: false, fast: false,
       group: '', autoGroup: '', groupMethod: '', countsSource: '', assignedOrder: [], plannedOrder: [], orderChanges: [],
-      checks: [], files: {},
+      files: {},
       volume: { slider: null, gain: null, confirmedAt: null, locked: false, plays: 0, listenSec: 0, history: [] },
       runs: [], cur: 0, phase: 'ready', breakEndMs: null,
       experimentStartedAt: null, completedAt: null, status: 'in_progress', events: [], expOpen: false
@@ -140,7 +133,7 @@
   const elFor = k => (k === 'video' ? vid : aud[k]);
   const M = { video: {}, work: {}, rain: {}, check: {} };
   const MEDIA_LABEL = { video: '映像', work: '作業音', rain: '雨音', check: '音量確認用の音声' };
-  let localFiles = {}, objUrls = {};
+  let objUrls = {};
   let ctx = null, master, gWork, gRain, gCheck, demoBufs = null, demoTracks = null, demoCanvas = null;
   let internalPause = false, stalled = false;
 
@@ -156,15 +149,14 @@
       if (objUrls[k]) { URL.revokeObjectURL(objUrls[k]); delete objUrls[k]; }
       if (k === 'video') vid.srcObject = null;
       if (k === 'work' && WORK_FROM_VIDEO) { M.work = { state: 'video', name: '映像ファイルの音声' }; return; }
-      if (S.demo) {
+      if (S.demo && k !== 'check') {
         e.removeAttribute('src'); e.load();
         if (k === 'video') vid.srcObject = demoStream();
         M[k] = { state: 'demo', name: 'デモ素材' };
         return;
       }
       let src = '', name = '';
-      if (localFiles[k]) { src = objUrls[k] = URL.createObjectURL(localFiles[k]); name = localFiles[k].name + '（このPCのファイル）'; }
-      else if (pathFor(k)) { src = pathFor(k); name = src; }
+      if (pathFor(k)) { src = pathFor(k); name = src; }
       if (!src) { e.removeAttribute('src'); e.load(); M[k] = k === 'check' ? { state: 'fallback', name: '作業音＋雨音で確認' } : { state: 'none', name: '' }; return; }
       M[k] = { state: 'loading', name: name };
       e.src = src; e.load();
@@ -331,11 +323,10 @@
     if (S.step === 'run' && S.phase === 'working') { refreshLive(); return; }
     switch (S.step) {
       case 'setup': return renderSetup();
-      case 'check': return renderCheck();
       case 'sound': return renderSound();
       case 'run': return renderRun();
       case 'done': return renderDone();
-      default: S.step = 'setup'; return renderSetup();
+      default: S.step = S.group ? 'sound' : 'setup'; return render();
     }
   }
 
@@ -400,50 +391,11 @@
       logEv('assign', 'グループ ' + S.group + '（' + (S.groupMethod === 'auto' ? '自動割当' : '手動指定') + '）順序 ' + S.plannedOrder.join('-'));
       enqueue('assignment');
       loadMedia();
-      go('check');
-    };
-  }
-
-  function mediaRowsHtml() {
-    const LAB = { none: ['未設定', 'err'], loading: ['読み込み中…', 'mut'], ready: ['読み込み済み', 'ok'], error: ['エラー', 'err'], demo: ['デモ素材', 'ok'], video: ['映像の音声を使用', 'ok'], fallback: ['作業音＋雨音で確認', 'ok'] };
-    return ['video', 'work', 'rain', 'check'].map(k => {
-      const m = M[k] || {}; const lab = LAB[m.state] || ['-', 'mut'];
-      const pick = !(k === 'work' && WORK_FROM_VIDEO) && !S.demo;
-      return '<div class="media-row"><div><b>' + MEDIA_LABEL[k] + '</b> <span class="st ' + lab[1] + '">' + lab[0] + '</span>' +
-        (m.duration ? ' <span class="sub">' + clock(m.duration) + '</span>' : '') + '</div>' +
-        '<div class="sub">' + esc(m.name || '') + (m.error ? ' — ' + esc(m.error) : '') + '</div>' +
-        (pick ? '<label class="file-pick">このPCのファイルを選ぶ<input type="file" data-file="' + k + '" accept="' + (k === 'video' ? 'video/*' : 'audio/*,video/*') + '"></label>' : '') + '</div>';
-    }).join('');
-  }
-  function mediaChanged() { const box = $('#media-rows'); if (box) box.innerHTML = mediaRowsHtml(); }
-  function mediaReady() { return ['video', 'rain'].every(k => ['ready', 'demo'].indexOf(M[k].state) >= 0) && (WORK_FROM_VIDEO || ['ready', 'demo'].indexOf(M.work.state) >= 0); }
-
-  function renderCheck() {
-    S.checks = S.checks || [];
-    el('<div class="card"><h2>機器・映像の確認</h2><p class="desc">' + fmt(CHECK_TEXT) + '</p></div>' +
-      '<div class="card"><h3>映像・音声ファイル</h3><div id="media-rows">' + mediaRowsHtml() + '</div>' +
-      '<p class="desc note">映像・音声は config.js の media に設定したファイルを読み込みます。容量の大きい映像は「このPCのファイルを選ぶ」で実験PC上のファイルを直接使えます（ページを再読み込みすると選び直しが必要です）。</p>' +
-      '<p id="merr" class="qerr hidden">映像・音声が読み込まれていません。</p></div>' +
-      '<div class="card"><h3>再生機器</h3><p class="desc">各項目を確認できたらチェックを入れてください。</p><div class="options notes-check">' +
-      CHECKS.map((t, i) => '<label class="opt note' + (S.checks[i] ? ' on' : '') + '"><input type="checkbox" name="chk" value="' + i + '"' + (S.checks[i] ? ' checked' : '') + '><span><span class="note-num">' + (i + 1) + '.</span> ' + fmt(t) + '</span></label>').join('') +
-      '</div><p id="cerr" class="qerr hidden">すべての項目を確認し、チェックを入れてください。</p>' +
-      '<div class="actions"><button class="btn" id="back">戻る</button><button class="btn primary" id="next">次へ（音量の確認）</button></div></div>');
-    PAGE.addEventListener('change', e => {
-      const t = e.target;
-      if (t.dataset && t.dataset.file) {
-        if (t.files[0]) localFiles[t.dataset.file] = t.files[0]; else delete localFiles[t.dataset.file];
-        logEv('media_select', t.dataset.file + ': ' + (t.files[0] ? t.files[0].name : '解除')); loadMedia();
-      }
-    });
-    bindChoices(PAGE, (name, value, input) => { if (name === 'chk') { S.checks[Number(value)] = input.checked ? iso() : null; save(); } });
-    $('#back').onclick = () => go('setup');
-    $('#next').onclick = () => {
-      if (!mediaReady() && !DEBUG) { $('#merr').classList.remove('hidden'); $('#merr').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
-      if (!CHECKS.every((_, i) => S.checks[i]) && !DEBUG) { $('#cerr').classList.remove('hidden'); return; }
-      logEv('device_check', 'メディア ' + ['video', 'work', 'rain', 'check'].map(k => k + ':' + M[k].state).join(' '));
       go('sound');
     };
   }
+
+  function mediaChanged() { /* 実験者用情報は描画時に反映 */ }
 
   function renderSound() {
     const v = S.volume;
@@ -461,7 +413,7 @@
       '<p id="amsg" class="error hidden"></p>' +
       '<p class="desc note">' + esc(SOUND_NOTE) + '</p>' +
       '<p id="aerr" class="qerr hidden">' + esc(SOUND_REQUIRED) + '</p>' +
-      '<div class="actions"><button class="btn" id="back">戻る</button><button class="btn primary" id="next">この音量で確定</button></div></div>');
+      '<div class="actions"><button class="btn primary" id="next">この音量で確定</button></div></div>');
     const btn = $('#aplay'), range = $('#vol'), amsg = $('#amsg');
     let playing = false, playStart = null;
     v.history.push({ at: iso(), action: 'open', slider: slider }); save();
@@ -472,7 +424,7 @@
       ensureAudio(); stopAll();
       master.gain.value = volToGain(slider);
       let p;
-      if (!S.demo && M.check.state === 'ready') { gCheck.gain.value = 1; p = aud.check.play(); }
+      if (M.check.state === 'ready' || M.check.state === 'loading') { gCheck.gain.value = 1; p = aud.check.play(); }
       else {
         // 確認用音声が無い場合：作業音＋雨音（条件Dと同じミックス・相対レベル）で確認
         gWork.gain.value = CFG.gains.work; gRain.gain.value = CFG.gains.rain;
@@ -490,7 +442,6 @@
     };
     range.addEventListener('input', () => { slider = Number(range.value); if (master) master.gain.value = volToGain(slider); });
     range.addEventListener('change', () => { slider = Number(range.value); v.history.push({ at: iso(), action: 'adjust', slider: slider }); save(); });
-    $('#back').onclick = () => { stop(); go('check'); };
     $('#next').onclick = () => {
       if (!v.plays && !DEBUG) { $('#aerr').classList.remove('hidden'); return; }
       stop();
@@ -731,7 +682,7 @@
         actual_order: actualOrder(S), run_sequence: S.runs.map(x => x.condition_id + (x.status === 'completed' ? '' : '(' + x.status + ')')).join('-'),
         status: S.status, created_at: S.createdAt, experiment_started_at: S.experimentStartedAt, completed_at: S.completedAt,
         master_volume: S.volume.slider, master_gain: S.volume.gain, volume_confirmed_at: S.volume.confirmedAt, volume_history: S.volume.history,
-        order_changes: S.orderChanges, checks_done: S.checks.filter(Boolean).length
+        order_changes: S.orderChanges
       });
       [1, 2, 3, 4].forEach(p => {
         const x = S.runs.filter(y => y.position === p && y.status === 'completed').pop() || S.runs.filter(y => y.position === p).pop() || {};

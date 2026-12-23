@@ -12,15 +12,15 @@ window.EXP_CONFIG = {
   // ?debug=1 で「時間短縮テスト」をオンにしたときの時間
   fastTest: { workSec: 20, breakSec: 10 },
 
-  // ===== 映像・音声ファイル（未準備：media/ に置いてファイル名を合わせる） =====
+  // ===== 映像・音声ファイル（映像・作業音・雨音は未準備：用意できたら media/ に置いてファイル名を合わせる） =====
   media: {
     video: "media/video.mp4",      // 全条件共通の Body Doubling 映像
     // 作業音： "video" = 映像ファイル自身の音声トラックを作業音として使う（映像と完全に同期）
     //          別ファイルにする場合はパスを書く（例 "media/work.mp3"。映像と同じ長さにすること）
     workSound: "video",
     rainSound: "media/rain.mp3",   // 雨音（ループ再生）
-    // 音量確認用の音声。空にすると「作業音＋雨音（条件Dと同じミックス）」で確認する
-    volumeCheck: ""
+    // 音量確認用の音声（元：東京大学 柏キャンパス 26.m4a）。空にすると「作業音＋雨音（条件Dと同じミックス）」で確認する
+    volumeCheck: "media/volume_check.m4a"
   },
   // 作業音と雨音の相対レベル（参加者は変更できない）。0〜1
   gains: { work: 1.0, rain: 1.0 },
