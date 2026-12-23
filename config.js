@@ -12,18 +12,20 @@ window.EXP_CONFIG = {
   // ?debug=1 で「時間短縮テスト」をオンにしたときの時間
   fastTest: { workSec: 20, breakSec: 10 },
 
-  // ===== 映像・音声ファイル（映像・作業音・雨音は未準備：用意できたら media/ に置いてファイル名を合わせる） =====
+  // ===== 映像・音声ファイル =====
   media: {
-    video: "media/video.mp4",      // 全条件共通の Body Doubling 映像
+    video: "media/video.mp4",      // 全条件共通の Body Doubling 映像（元：12月23日.mp4 を 1280x720・約0.6Mbps に圧縮、音声トラック＝作業音 12月23日.mp3）
     // 作業音： "video" = 映像ファイル自身の音声トラックを作業音として使う（映像と完全に同期）
     //          別ファイルにする場合はパスを書く（例 "media/work.mp3"。映像と同じ長さにすること）
-    workSound: "video",
-    rainSound: "media/rain.mp3",   // 雨音（ループ再生）
+    workSound: "video",            // 作業音は映像に埋め込み済み（12月23日.mp3）
+    rainSound: "media/rain.m4a",   // 雨音（元：Calm_rain.wav 600秒 → クロスフェードでループして映像と同じ 901 秒に）
     // 音量確認用の音声（元：東京大学 柏キャンパス 26.m4a）。空にすると「作業音＋雨音（条件Dと同じミックス）」で確認する
     volumeCheck: "media/volume_check.m4a"
   },
   // 作業音と雨音の相対レベル（参加者は変更できない）。0〜1
-  gains: { work: 1.0, rain: 1.0 },
+  // 両者の全体ラウドネス（K特性 Leq・ゲートなし、901秒全体）を揃える値：
+  //   作業音 -34.3 LUFS / 雨音 -27.5 LUFS → 雨音を -6.8 dB（×0.457）して両方 -34.3 LUFS に
+  gains: { work: 1.0, rain: 0.457 },
   // 音量スライダーの初期値（0〜100）
   volumeInitial: 50,
   // 映像が作業時間より短い場合に先頭からループするか

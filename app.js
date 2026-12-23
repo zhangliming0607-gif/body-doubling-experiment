@@ -309,6 +309,9 @@
     ['work', 'rain'].forEach(k => { const t = track(k); if (t) t.pause(); });
   }
 
+  // 動作確認用（?debug=1 のときのみ）：再生状態を外から確認できるようにする
+  if (DEBUG) window.__bd = { vid: vid, aud: aud, gains: () => (ctx ? { master: master.gain.value, work: gWork.gain.value, rain: gRain.gain.value, check: gCheck.gain.value } : null) };
+
   /* ---------- 全画面（swm-survey と同じ） ---------- */
   function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
   function enterFullscreen(target) {
