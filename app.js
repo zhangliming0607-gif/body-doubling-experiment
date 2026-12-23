@@ -39,15 +39,22 @@
       { key: 'q4', text: 'Q4．提示された音環境は、作業に集中するうえで役立った。' },
       { key: 'q5', text: 'Q5．提示された音環境によって、作業が妨げられたと感じた。' },
       { key: 'q6', text: 'Q6．提示された音環境は、作業を行ううえで快適だった。' }] },
+    // C は条件によって文面が変わる（w = その回の作業音あり/なし）
     { title: 'C', items: [
-      { key: 'q7', text: 'Q7．映像内の人物が作業していることを実感できた。' },
-      { key: 'q8', text: 'Q8．映像内の人物が作業している様子によって、自分も作業に取り組もうという気持ちになった。' }] },
+      { key: 'q7', text: w => w ? 'Q7．作業音によって映像内の人物が作業していることを実感できた。' : 'Q7．映像内の人物が作業していることを実感できた。' },
+      { key: 'q8', text: w => w ? 'Q8．映像内の人物が作業している様子と作業音によって、自分も作業に取り組もうという気持ちになった。' : 'Q8．映像内の人物が作業している様子によって、自分も作業に取り組もうという気持ちになった。' },
+      { key: 'q9', free: true, text: w => w
+        ? 'Q9．映像内の人物の作業音について、感じたことや気づいたことがあれば、自由に記述してください。（例：作業音によって感じたこと、集中やモチベーションへの影響、気になった点など）'
+        : 'Q9．映像内の人物の作業音がないことについて、感じたことや気づいたことがあれば、自由に記述してください。（例：作業音がないことで感じたこと、集中やモチベーションへの影響、気になった点など）' }] },
     { title: 'D．作業全体の評価', items: [
-      { key: 'q9', text: 'Q9．先ほどの環境は、個人作業を行う環境として適していた。' }] },
+      { key: 'q10', text: 'Q10．先ほどの環境は、個人作業を行う環境として適していた。' }] },
     { title: 'E．自由記述', items: [
-      { key: 'q10', text: 'Q10．先ほどの作業環境について、集中しやすかった点や気になった点があれば、自由に記入してください。', free: true }] }
+      { key: 'q11', text: 'Q11．先ほどの作業環境について、集中しやすかった点や気になった点があれば、自由に記入してください。', free: true }] }
   ];
-  const SCALE_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9'];
+  const SCALE_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q10'];
+  const FREE_KEYS = ['q9', 'q11'];
+  const ALL_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9', 'q10', 'q11'];
+  const qText = (it, w) => typeof it.text === 'function' ? it.text(w) : it.text;
   const NTH = ['1回目（最初）', '2回目', '3回目', '4回目（最後）'];
   const REVIEW_TEXT = 'この回の作業で流れていた映像と音です。必要に応じて再生し、確認してから回答してください（一時停止や、最初からの再生ができます）。';
 
@@ -653,6 +660,7 @@
     const a = S.survey[pos] || (S.survey[pos] = {});
     const pageNo = S.si * nSec + S.sj + 1, pageAll = 4 * nSec;
     const last = S.si === 3 && S.sj === nSec - 1;
+    const w = !!(reviewCond(pos) || {}).work;
     el((pageNo === 1 ? '<div class="card"><h2>' + SURVEY_TITLE + '</h2><p class="desc">' + esc(SURVEY_TEXT) + '</p></div>' : '') +
       '<div class="card"><p class="progress">' + pageNo + ' / ' + pageAll + '</p><p class="q-title">作業' + pos + 'について（' + (S.sj + 1) + ' / ' + nSec + '）</p>' +
       '<p class="desc task">' + NTH[S.si] + 'の作業のときの環境を思い出して、回答してください。</p>' +
@@ -661,14 +669,14 @@
         '<div class="player-tools"><button class="btn restart hidden" id="rpause">⏸ 一時停止</button><button class="btn restart" id="rrestart">↻ 最初から</button></div>' : '') +
       '<div class="q"><h3>' + esc(sec.title) + '</h3></div>' +
       sec.items.map(it => it.free
-        ? qBlock(it.key, it.text, false, textArea(it.key, a[it.key]))
-        : qBlock(it.key, it.text, true, scale(it.key, AGREE, a[it.key]))).join('') +
+        ? qBlock(it.key, qText(it, w), false, textArea(it.key, a[it.key]))
+        : qBlock(it.key, qText(it, w), true, scale(it.key, AGREE, a[it.key]))).join('') +
       '<div class="actions">' + (pageNo > 1 ? '<button class="btn" id="back">戻る</button>' : '') +
       '<button class="btn primary" id="next">' + (last ? '送信' : '次へ') + '</button></div></div>');
     window.scrollTo(0, 0);
     if (S.sj === 0) setupReview(pos, a);
     bindChoices(PAGE, (name, value) => { a[name] = Number(value); clearRequired(name); save(); });
-    if ($('#q10')) $('#q10').addEventListener('input', () => { a.q10 = $('#q10').value; save(); });
+    FREE_KEYS.forEach(k => { if ($('#' + k)) $('#' + k).addEventListener('input', () => { a[k] = $('#' + k).value; save(); }); });
     if ($('#back')) $('#back').onclick = () => {
       stopReview();
       if (S.sj > 0) S.sj -= 1; else { S.si -= 1; S.sj = nSec - 1; }
@@ -773,15 +781,15 @@
         r['pos' + p + '_status'] = x.status || 'not_run'; r['pos' + p + '_attempts'] = S.runs.filter(y => y.position === p).length;
         r['pos' + p + '_pauses'] = x.pauseCount != null ? x.pauseCount : '';
         const ans = (S.survey || {})[p] || {};
-        SCALE_KEYS.concat(['q10']).forEach(k => { r['pos' + p + '_' + k] = ans[k] != null ? ans[k] : ''; });
+        ALL_KEYS.forEach(k => { r['pos' + p + '_' + k] = ans[k] != null ? ans[k] : ''; });
         r['pos' + p + '_review_plays'] = ans.reviewPlays || 0; r['pos' + p + '_review_sec'] = ans.reviewSec || 0;
       });
-      // 条件IDごと（A_q1 … D_q10）：第何条件だったかに関わらず条件で集計できるように
+      // 条件IDごと（A_q1 … D_q11）：第何条件だったかに関わらず条件で集計できるように
       COND_IDS.forEach(c => {
         const p = [1, 2, 3, 4].find(q => r['pos' + q + '_condition'] === c);
         const ans = p ? ((S.survey || {})[p] || {}) : {};
         r[c + '_position'] = p || '';
-        SCALE_KEYS.concat(['q10']).forEach(k => { r[c + '_' + k] = ans[k] != null ? ans[k] : ''; });
+        ALL_KEYS.forEach(k => { r[c + '_' + k] = ans[k] != null ? ans[k] : ''; });
       });
       r.survey_started_at = S.surveyStartedAt || ''; r.survey_submitted_at = S.surveySubmittedAt || '';
       r.events = S.events; r.files = S.files; r.user_agent = navigator.userAgent; r.screen = screen.width + 'x' + screen.height;
