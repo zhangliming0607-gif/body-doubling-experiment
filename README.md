@@ -64,7 +64,7 @@ swm-survey と同じ構成（静的サイト + Google Apps Script → スプレ�
 | `media/rain.m4a` | 雨音（元：Calm_rain.wav、600秒）。末尾と先頭を3秒の等パワークロスフェードでつないでループさせ、**映像と同じ901秒**にした（48kHz AAC 160kbps） |
 | `media/volume_check.m4a` | 音量確認用（元：東京大学 柏キャンパス 26.m4a、約68秒、ループ再生） |
 
-元ファイルの音量（RMS）：作業音 約 −38 dBFS、雨音 約 −32 dBFS（雨音のほうが約6dB大きい）。`config.js` の `gains` は両方 1.0（元ファイルのまま）。
+元ファイルのラウドネス：作業音 −34.3 LUFS、雨音 −27.5 LUFS（雨音のほうが約7dB大きい）。`config.js` の `gains` で雨音を ×0.457（−6.8 dB）にして、両者のラウドネスを揃えている。
 素材を差し替える場合は `media/` のファイルを置き換え、`config.js` の `media` を合わせて push する（実験時の画面で選ぶ操作はない）。
 
 - `video`：全条件共通の映像（例 `media/video.mp4`）。15分より短い場合は `loopVideo: true` でループ
