@@ -49,6 +49,7 @@
   ];
   const SCALE_KEYS = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8', 'q9'];
   const NTH = ['1回目（最初）', '2回目', '3回目', '4回目（最後）'];
+  const REVIEW_TEXT = 'この回の作業で流れていた映像と音です。必要に応じて再生し、確認してから回答してください（一時停止や、最初からの再生ができます）。';
 
   /* ---------- 状態 ---------- */
   const app = document.getElementById('app');
@@ -604,6 +605,44 @@
     $('#next').onclick = () => { S.survey = S.survey || {}; S.si = 0; S.sj = 0; S.surveyStartedAt = S.surveyStartedAt || iso(); go('survey'); };
   }
 
+  // アンケート中の確認再生：その回の条件（作業音・雨音の ON/OFF）と確定した音量で、映像を最初から再生
+  let review = null;
+  function reviewCond(pos) {
+    const r = S.runs.filter(x => x.position === pos && x.status === 'completed').pop() || S.runs.filter(x => x.position === pos).pop();
+    return CFG.conditions[r ? r.condition_id : S.plannedOrder[pos - 1]];
+  }
+  function setupReview(pos, a) {
+    const player = $('#player'); if (!player) return;
+    player.insertBefore(vid, player.firstChild);
+    vid.style.visibility = 'visible';
+    stopAll();
+    const play = $('#rplay'), pause = $('#rpause'), restart = $('#rrestart');
+    review = { a: a, playing: false, t0: null };
+    function settle() { if (review && review.t0 !== null) { a.reviewSec = Math.round(((a.reviewSec || 0) + (performance.now() - review.t0) / 1000) * 10) / 10; review.t0 = null; save(); } }
+    function start() {
+      ensureAudio();
+      playCondition(reviewCond(pos)).then(() => {
+        review.playing = true; review.t0 = performance.now();
+        a.reviewPlays = (a.reviewPlays || 0) + 1; save();
+        play.classList.add('hidden'); pause.classList.remove('hidden');
+      }).catch(() => { play.classList.remove('hidden'); });
+    }
+    function hold() { settle(); pauseCondition(); review.playing = false; play.classList.remove('hidden'); pause.classList.add('hidden'); }
+    review.settle = settle;
+    play.onclick = start;
+    pause.onclick = hold;
+    restart.onclick = () => { if (review.playing) hold(); stopAll(); $('#rfill').style.width = '0%'; start(); };
+  }
+  function stopReview() {
+    if (!review) return;
+    if (review.settle) review.settle();
+    stopAll(); review = null;
+  }
+  vid.addEventListener('timeupdate', () => {
+    const f = document.getElementById('rfill');
+    if (f && vid.duration && isFinite(vid.duration)) f.style.width = Math.min(100, vid.currentTime / vid.duration * 100) + '%';
+  });
+
   // 1ページ = 1作業の1セクション（作業1のA→B→C→D→E → 作業2のA→…）
   function renderSurvey() {
     S.sj = S.sj || 0;
@@ -614,6 +653,9 @@
     el((pageNo === 1 ? '<div class="card"><h2>' + SURVEY_TITLE + '</h2><p class="desc">' + esc(SURVEY_TEXT) + '</p></div>' : '') +
       '<div class="card"><p class="progress">' + pageNo + ' / ' + pageAll + '</p><p class="q-title">作業' + pos + 'について（' + (S.sj + 1) + ' / ' + nSec + '）</p>' +
       '<p class="desc task">' + NTH[S.si] + 'の作業のときの環境を思い出して、回答してください。</p>' +
+      (S.sj === 0 ? '<p class="desc note">' + esc(REVIEW_TEXT) + '</p>' +
+        '<div class="player" id="player"><button class="play-overlay" id="rplay">▶</button><div class="bar"><div id="rfill"></div></div></div>' +
+        '<div class="player-tools"><button class="btn restart hidden" id="rpause">⏸ 一時停止</button><button class="btn restart" id="rrestart">↻ 最初から</button></div>' : '') +
       '<div class="q"><h3>' + esc(sec.title) + '</h3></div>' +
       sec.items.map(it => it.free
         ? qBlock(it.key, it.text, false, textArea(it.key, a[it.key]))
@@ -621,15 +663,18 @@
       '<div class="actions">' + (pageNo > 1 ? '<button class="btn" id="back">戻る</button>' : '') +
       '<button class="btn primary" id="next">' + (last ? '送信' : '次へ') + '</button></div></div>');
     window.scrollTo(0, 0);
+    if (S.sj === 0) setupReview(pos, a);
     bindChoices(PAGE, (name, value) => { a[name] = Number(value); clearRequired(name); save(); });
     if ($('#q10')) $('#q10').addEventListener('input', () => { a.q10 = $('#q10').value; save(); });
     if ($('#back')) $('#back').onclick = () => {
+      stopReview();
       if (S.sj > 0) S.sj -= 1; else { S.si -= 1; S.sj = nSec - 1; }
       save(); render();
     };
     $('#next').onclick = () => {
       const missing = sec.items.filter(it => !it.free && !a[it.key]);
       if (missing.length) return markRequired(missing[0].key);
+      stopReview();
       if (S.sj < nSec - 1) { S.sj += 1; save(); render(); return; }
       a.answeredAt = iso();
       if (S.si < 3) { S.si += 1; S.sj = 0; save(); render(); return; }
@@ -726,6 +771,7 @@
         r['pos' + p + '_pauses'] = x.pauseCount != null ? x.pauseCount : '';
         const ans = (S.survey || {})[p] || {};
         SCALE_KEYS.concat(['q10']).forEach(k => { r['pos' + p + '_' + k] = ans[k] != null ? ans[k] : ''; });
+        r['pos' + p + '_review_plays'] = ans.reviewPlays || 0; r['pos' + p + '_review_sec'] = ans.reviewSec || 0;
       });
       // 条件IDごと（A_q1 … D_q10）：第何条件だったかに関わらず条件で集計できるように
       COND_IDS.forEach(c => {
