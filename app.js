@@ -178,7 +178,7 @@
   const M = { video: {}, work: {}, rain: {}, check: {} };
   const MEDIA_LABEL = { video: '映像', work: '作業音', rain: '雨音', check: '音量確認用の音声' };
   let objUrls = {};
-  let ctx = null, master, gWork, gRain, gCheck, demoBufs = null, demoTracks = null, demoCanvas = null;
+  let ctx = null, master, gWork, gRain, gCheck, gPrompt, demoBufs = null, demoTracks = null, demoCanvas = null;
   let internalPause = false, stalled = false;
 
   function pathFor(k) {
@@ -229,16 +229,17 @@
     ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'previoustrack', 'nexttrack'].forEach(a => { try { navigator.mediaSession.setActionHandler(a, () => {}); } catch (e) { /* ignore */ } });
   }
 
-  // 音声経路：映像(作業音)→gWork、雨音→gRain、確認音→gCheck → master（参加者が調整する唯一の音量）
+  // 音声経路：作業音→gWork、雨音→gRain、確認音→gCheck、映像自身の音声（提示音）→gPrompt → master（参加者が調整する唯一の音量）
+  // 作業音を別ファイルにした場合、映像の音声トラック（提示音）は全条件で常に流す（gains.prompt）
   function ensureAudio() {
     if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain(); master.connect(ctx.destination);
-    gWork = ctx.createGain(); gRain = ctx.createGain(); gCheck = ctx.createGain();
-    [gWork, gRain, gCheck].forEach(g => { g.gain.value = 0; g.connect(master); });
+    gWork = ctx.createGain(); gRain = ctx.createGain(); gCheck = ctx.createGain(); gPrompt = ctx.createGain();
+    [gWork, gRain, gCheck, gPrompt].forEach(g => { g.gain.value = 0; g.connect(master); });
     master.gain.value = volToGain(S.volume.slider != null ? S.volume.slider : CFG.volumeInitial);
     const vs = ctx.createMediaElementSource(vid);
-    if (WORK_FROM_VIDEO) vs.connect(gWork); // 作業音が別ファイルの場合、映像の音声は使わない
+    vs.connect(WORK_FROM_VIDEO ? gWork : gPrompt);
     ctx.createMediaElementSource(aud.work).connect(gWork);
     ctx.createMediaElementSource(aud.rain).connect(gRain);
     ctx.createMediaElementSource(aud.check).connect(gCheck);
@@ -298,12 +299,13 @@
     videoTrack.reset();
     ['work', 'rain', 'check'].forEach(k => elTrack(aud[k]).reset());
     if (demoTracks) { demoTracks.work.reset(); demoTracks.rain.reset(); }
-    if (ctx) { gWork.gain.value = 0; gRain.gain.value = 0; gCheck.gain.value = 0; }
+    if (ctx) { gWork.gain.value = 0; gRain.gain.value = 0; gCheck.gain.value = 0; gPrompt.gain.value = 0; }
   }
   function playCondition(cond) {
     gWork.gain.value = cond.work ? CFG.gains.work : 0;
     gRain.gain.value = cond.rain ? CFG.gains.rain : 0;
     gCheck.gain.value = 0;
+    gPrompt.gain.value = WORK_FROM_VIDEO ? 0 : promptGain();
     master.gain.value = S.volume.gain;
     if (!WORK_FROM_VIDEO && !S.demo && cond.work) { try { aud.work.currentTime = vid.currentTime; } catch (e) { /* ignore */ } }
     const ps = [videoTrack.play()];
@@ -311,13 +313,14 @@
     if (cond.rain) ps.push(track('rain').play());
     return Promise.all(ps);
   }
+  function promptGain() { return CFG.gains.prompt != null ? CFG.gains.prompt : 1; }
   function pauseCondition() {
     videoTrack.pause();
     ['work', 'rain'].forEach(k => { const t = track(k); if (t) t.pause(); });
   }
 
   // 動作確認用（?debug=1 のときのみ）：再生状態を外から確認できるようにする
-  if (DEBUG) window.__bd = { vid: vid, aud: aud, gains: () => (ctx ? { master: master.gain.value, work: gWork.gain.value, rain: gRain.gain.value, check: gCheck.gain.value } : null) };
+  if (DEBUG) window.__bd = { vid: vid, aud: aud, gains: () => (ctx ? { master: master.gain.value, work: gWork.gain.value, rain: gRain.gain.value, check: gCheck.gain.value, prompt: gPrompt.gain.value } : null) };
 
   /* ---------- 全画面（swm-survey と同じ） ---------- */
   function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
@@ -699,17 +702,17 @@
   // 作業タイマー：実際の再生時間で進む（一時停止中・読み込み待ちの間は止まる）
   setInterval(() => {
     const t = performance.now();
+    // 作業音が別ファイルの場合の同期補正（作業中・アンケートの確認再生とも）
+    if (S && !WORK_FROM_VIDEO && !S.demo && !aud.work.paused && !vid.paused && !vid.seeking && vid.readyState >= 3) {
+      const target = aud.work.duration > 0 ? vid.currentTime % aud.work.duration : vid.currentTime;
+      if (Math.abs(aud.work.currentTime - target) > 0.15) { try { aud.work.currentTime = target; } catch (e) { /* ignore */ } }
+    }
     if (S && S.step === 'run') {
       if (S.phase === 'working' && !vid.paused && (S.demo || vid.readyState >= 3)) {
         elapsed += (t - lastT) / 1000;
         const r = curRun(); if (r) r.actualWorkSec = Math.round(elapsed * 10) / 10;
         if (t - lastSave > 5000) { lastSave = t; save(); }
         if (elapsed >= workSec() && !ending) finishRun('completed', elapsed, workSec() + ' 秒経過で自動終了');
-      }
-      // 作業音が別ファイルの場合の同期補正
-      if (S.phase === 'working' && !WORK_FROM_VIDEO && !S.demo && curRun() && CFG.conditions[curRun().condition_id].work && !vid.paused) {
-        const target = aud.work.duration > 0 ? vid.currentTime % aud.work.duration : vid.currentTime;
-        if (Math.abs(aud.work.currentTime - target) > 0.15) { try { aud.work.currentTime = target; } catch (e) { /* ignore */ } }
       }
       if (S.phase === 'break' && S.breakEndMs && Date.now() >= S.breakEndMs) {
         S.phase = 'ready'; S.breakEndMs = null; logEv('break_end', '休憩終了'); save(); render();
