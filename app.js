@@ -32,7 +32,7 @@
   let queue = loadJson(QUEUE_KEY, []);
   let assigns = loadJson(ASSIGN_KEY, []);
   let serverCounts = null; // スプレッドシート上の割当数（endpoint 設定時）
-  let alerts = [];
+  let lastError = ''; // 再生画面に表示するエラー
   let armed = {};
 
   function fresh() {
@@ -43,7 +43,7 @@
       files: {},
       volume: { slider: null, gain: null, confirmedAt: null, locked: false, plays: 0, listenSec: 0, history: [] },
       runs: [], cur: 0, phase: 'ready', breakEndMs: null,
-      experimentStartedAt: null, completedAt: null, status: 'in_progress', events: [], expOpen: false
+      experimentStartedAt: null, completedAt: null, status: 'in_progress', events: []
     };
   }
   function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
@@ -69,7 +69,6 @@
   const volToGain = v => Math.round(Math.pow(Math.max(0, Math.min(100, v)) / 100, 2) * 10000) / 10000;
   const workSec = () => (S.fast ? CFG.fastTest.workSec : CFG.workSec);
   const breakSec = () => (S.fast ? CFG.fastTest.breakSec : CFG.breakSec);
-  const isPerm = o => Array.isArray(o) && o.length === COND_IDS.length && o.slice().sort().join() === COND_IDS.slice().sort().join();
   const condLabel = c => (CFG.conditions[c] ? '作業音 ' + (CFG.conditions[c].work ? 'ON' : 'OFF') + '・雨音 ' + (CFG.conditions[c].rain ? 'ON' : 'OFF') : '');
   const curRun = () => { const r = S.runs[S.runs.length - 1]; return r && r.status === 'running' ? r : null; };
 
@@ -79,7 +78,7 @@
     if (run) run.events.push(e);
     save();
   }
-  function alertEv(type, detail) { alerts.push({ at: iso(), type: type, detail: detail }); logEv(type, detail, curRun()); }
+  function alertEv(type, detail) { lastError = detail; logEv(type, detail, curRun()); }
 
   /* ---------- 共通ヘルパー（swm-survey と同じ） ---------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -395,7 +394,7 @@
     };
   }
 
-  function mediaChanged() { /* 実験者用情報は描画時に反映 */ }
+  function mediaChanged() { /* 読み込み状態は M に保持し、記録に残す */ }
 
   function renderSound() {
     const v = S.volume;
@@ -477,22 +476,20 @@
         (ph === 'aborted' ? '<p class="desc note">この条件は中止・中断されました。「↻ 最初から」で最初からやり直すか、実施せずに次へ進んでください。</p>' +
           '<div class="actions"><button class="btn" id="skip">この条件を実施せず次へ</button></div>' : '') +
         '<p class="watch-note">' + (ph === 'ready' ? '▶ は実験者が押します。全画面で再生が始まり、' + clock(workSec()) + ' 後に自動で終了します。全画面を終了（Esc キー）すると一時停止します。' : '') + '</p>' +
-        '<p id="vmsg" class="error hidden"></p></div>';
+        '<p id="vmsg" class="error' + (lastError ? '' : ' hidden') + '">' + esc(lastError) + '</p></div>';
     }
-    el(main + expPanel());
+    el(main);
     const player = $('#player');
     if (player) { player.insertBefore(vid, player.firstChild); vid.style.visibility = ph === 'ready' ? 'hidden' : 'visible'; }
     if ($('#play')) $('#play').onclick = () => (ph === 'paused' ? resumeRun() : startRun());
     if ($('#stop')) $('#stop').onclick = () => twice('stop', $('#stop'), () => { const r = curRun(); finishRun('aborted', r ? r.actualWorkSec : 0, '実験者が終了ボタンで中止'); });
     if ($('#skip')) $('#skip').onclick = () => twice('skip', $('#skip'), skipCondition);
     if ($('#skip-break')) $('#skip-break').onclick = () => twice('skipb', $('#skip-break'), startRun);
-    bindExpPanel();
     refreshLive();
   }
 
   function startRun() {
-    if (!isPerm(S.plannedOrder)) { alerts.push({ at: iso(), type: 'error', detail: '条件順序に重複があります。実験者用情報で修正してください。' }); S.expOpen = true; return render(); }
-    ensureAudio();
+    ensureAudio(); lastError = '';
     if (S.phase === 'break') { logEv('break_skipped', '休憩を残り ' + Math.ceil((S.breakEndMs - Date.now()) / 1000) + ' 秒で切り上げ'); S.breakEndMs = null; }
     if (S.phase === 'aborted') logEv('redo', POS[S.cur] + 'を最初からやり直し');
     stopAll();
@@ -539,7 +536,6 @@
     stopAll();
     r.endAt = iso(); r.actualWorkSec = Math.round((sec || 0) * 10) / 10; r.status = status; r.endReason = reason;
     logEv(status === 'completed' ? 'end' : status, reason + '（実作業時間 ' + r.actualWorkSec + ' 秒）', r);
-    if (status !== 'completed') alerts.push({ at: iso(), type: status, detail: POS[r.position - 1] + '（条件' + r.condition_id + '）：' + reason });
     enqueue('condition', r);
     if (status === 'completed') {
       S.cur++;
@@ -596,64 +592,25 @@
     const fill = document.getElementById('fill'); if (fill) fill.style.width = Math.min(100, ws / workSec() * 100) + '%';
   }
 
-  /* ---------- 実験者用情報（参加者には見せない：普段は閉じておく） ---------- */
-  const RUN_STATUS = { running: '実施中', completed: '完了', aborted: '中止', interrupted: '中断' };
-  function editable(i) { return S.step === 'run' && (i > S.cur || (i === S.cur && S.phase !== 'working' && S.phase !== 'paused' && !S.runs.some(r => r.position === i + 1))); }
-  function expPanel() {
-    const cid = S.plannedOrder[S.cur];
-    const sent = queue.filter(q => q.sessionId === S.sessionId && q.sent).length, unsent = queue.filter(q => q.sessionId === S.sessionId && !q.sent).length;
-    return '<details class="card exp" id="exp"' + (S.expOpen ? ' open' : '') + '><summary>実験者用情報（参加者に見せない）' +
-      (alerts.length ? ' <span class="st err">⚠ ' + alerts.length + '</span>' : '') + '</summary>' +
-      (alerts.length ? '<div class="alerts">' + alerts.map(a => '<div>' + esc(a.at.slice(11, 19)) + ' <b>' + esc(a.type) + '</b> ' + esc(a.detail) + '</div>').join('') +
-        '<button class="btn link" id="clr-alerts">確認済みにする</button></div>' : '') +
-      '<dl class="klist">' +
-      '<div><dt>参加者ID</dt><dd>' + esc(S.pid) + (S.debug ? ' <span class="badge">DEBUG</span>' : '') + '</dd></div>' +
-      '<div><dt>グループ</dt><dd>' + esc(S.group) + '（' + (S.groupMethod === 'auto' ? '自動割当' : '手動指定') + '）</dd></div>' +
-      '<div><dt>条件順序</dt><dd>' + S.plannedOrder.map((c, i) => editable(i)
-        ? '<select data-order="' + i + '">' + COND_IDS.map(x => '<option' + (x === c ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>'
-        : '<span class="cid">' + esc(c) + '</span>').join(' → ') + (isPerm(S.plannedOrder) ? '' : ' <span class="st err">重複あり</span>') + '</dd></div>' +
-      (S.step === 'run' ? '<div><dt>現在</dt><dd>' + POS[Math.min(S.cur, 3)] + '（' + Math.min(S.cur + 1, 4) + ' / 4）・条件 <span class="cid">' + esc(cid || '-') + '</span> ' + esc(condLabel(cid)) + '</dd></div>' +
-        '<div><dt>作業タイマー</dt><dd><b id="t-work">--:--</b> <span class="sub" id="t-work-el"></span></dd></div>' +
-        '<div><dt>休憩タイマー</dt><dd><b id="t-break2">' + (S.phase === 'break' ? '' : '--:--') + '</b></dd></div>' : '') +
-      '<div><dt>音量</dt><dd>' + (S.volume.locked ? S.volume.slider + '（ゲイン ' + S.volume.gain + '）' : '未確定') + '</dd></div>' +
-      '<div><dt>ファイル</dt><dd>' + ['video', 'work', 'rain'].map(k => MEDIA_LABEL[k] + '：' + esc((M[k] && M[k].state) || '-')).join(' / ') + '</dd></div>' +
-      '</dl>' +
-      '<table class="tbl"><tr><th>実施順番</th><th>条件</th><th>状態</th><th>実作業</th></tr>' + S.plannedOrder.map((c, i) => {
-        const rs = S.runs.filter(r => r.position === i + 1), r = rs[rs.length - 1];
-        return '<tr><td>' + POS[i] + '</td><td><span class="cid">' + esc(r ? r.condition_id : c) + '</span></td><td>' + (r ? RUN_STATUS[r.status] + (rs.length > 1 ? '（' + rs.length + '回）' : '') : '未実施') + '</td><td>' + (r ? clock(r.actualWorkSec) : '') + '</td></tr>';
-      }).join('') + '</table>' +
-      '<p class="sub">データ送信：' + (CFG.endpoint ? '送信済み ' + sent + ' 件' + (unsent ? ' / <b style="color:var(--err)">未送信 ' + unsent + ' 件</b>' : '') : '送信先未設定（このブラウザに保存）') + '</p>' +
-      '<div class="actions" style="justify-content:flex-start;margin-top:8px"><button class="btn" id="dl-json">JSON 保存</button><button class="btn" id="dl-csv">CSV 保存</button>' +
-      (unsent ? '<button class="btn" id="resend">再送信</button>' : '') + '</div>' +
-      '<details class="log"><summary>イベント記録（' + S.events.length + '）</summary><table class="tbl">' + S.events.slice().reverse().map(e =>
-        '<tr><td>' + esc(e.at.slice(11, 19)) + '</td><td>' + (e.position ? POS[e.position - 1] : '') + '</td><td>' + esc(e.type) + '</td><td>' + esc(e.detail) + '</td></tr>').join('') + '</table></details>' +
-      '</details>';
-  }
-  function bindExpPanel() {
-    const d = $('#exp'); if (!d) return;
-    d.addEventListener('toggle', () => { if (d === document.getElementById('exp')) { S.expOpen = d.open; save(); } });
-    $$('select[data-order]').forEach(s => s.onchange = () => {
-      const from = S.plannedOrder.join('-');
-      S.plannedOrder[Number(s.dataset.order)] = s.value; S.groupMethod = 'manual';
-      S.orderChanges.push({ at: iso(), from: from, to: S.plannedOrder.join('-') });
-      logEv('order_change', from + ' → ' + S.plannedOrder.join('-')); save(); render();
-    });
-    if ($('#clr-alerts')) $('#clr-alerts').onclick = () => { alerts = []; render(); };
-    $('#dl-json').onclick = () => download('bd_' + S.pid + '.json', JSON.stringify(S, null, 2), 'application/json');
-    $('#dl-csv').onclick = () => download('bd_' + S.pid + '.csv', toCsv(S), 'text/csv');
-    if ($('#resend')) $('#resend').onclick = () => { queue.forEach(q => { q.tries = 0; }); flush(); };
-  }
-
   function renderDone() {
     const qurl = CFG.questionnaireUrl ? CFG.questionnaireUrl.replace(/\{pid\}/g, encodeURIComponent(S.pid))
       .replace(/\{order\}/g, encodeURIComponent(S.plannedOrder.join('-'))).replace(/\{group\}/g, encodeURIComponent(S.group)) : '';
+    const mine = queue.filter(q => q.sessionId === S.sessionId);
+    const unsent = mine.filter(q => !q.sent).length;
+    let data = '';
+    if (!CFG.endpoint) data = '<p class="sub">送信先が未設定のため、データを保存して回収してください。</p>';
+    else if (unsent) data = '<p class="error">記録の一部（' + unsent + ' 件）を送信できていません。「再送信」を押すか、データを保存して回収してください。</p>';
+    else if (flushing) data = '<p class="sub">記録を送信中…</p>';
     el('<div class="card done"><h1>' + (S.status === 'completed' ? '全条件終了' : '実験終了') + '</h1><p class="desc">' + esc(DONE_TEXT) + '</p>' +
       (qurl ? '<div class="actions" style="justify-content:center"><a class="btn primary" href="' + esc(qurl) + '">アンケートへ進む</a></div>' : '') +
-      '</div>' + expPanel() +
-      '<div class="card"><p class="sub">実験者：データが送信されたことを確認してから、次の参加者に進んでください。' + (CFG.endpoint ? '' : '送信先が未設定のため、「JSON 保存」「CSV 保存」で回収してください。') + '</p>' +
-      '<div class="actions"><button class="btn link" id="newp">次の参加者へ</button></div></div>');
-    bindExpPanel();
-    $('#newp').onclick = () => twice('newp', $('#newp'), () => { clearSaved(); S = fresh(); save(); alerts = []; fetchCounts(); render(); });
+      data +
+      ((!CFG.endpoint || unsent) ? '<div class="actions" style="justify-content:center">' + (unsent && CFG.endpoint ? '<button class="btn primary" id="resend">再送信</button>' : '') +
+        '<button class="btn" id="dl-json">JSON 保存</button><button class="btn" id="dl-csv">CSV 保存</button></div>' : '') +
+      '<p><button class="btn link" id="newp">次の参加者へ</button></p></div>');
+    if ($('#dl-json')) $('#dl-json').onclick = () => download('bd_' + S.pid + '.json', JSON.stringify(S, null, 2), 'application/json');
+    if ($('#dl-csv')) $('#dl-csv').onclick = () => download('bd_' + S.pid + '.csv', toCsv(S), 'text/csv');
+    if ($('#resend')) $('#resend').onclick = () => { queue.forEach(q => { if (!q.sent) q.tries = 0; }); flush(); };
+    $('#newp').onclick = () => twice('newp', $('#newp'), () => { clearSaved(); S = fresh(); save(); lastError = ''; fetchCounts(); render(); });
   }
 
   /* ---------- 送信（Google Apps Script → スプレッドシート） ---------- */
@@ -714,7 +671,7 @@
     }
     flushing = false;
     if (queue.some(x => !x.sent && !x.tries)) return flush(); // 送信中に追加された分
-    if (S && !(S.step === 'run' && S.phase === 'working')) { const d = $('#exp'); if (d) render(); }
+    if (S && S.step === 'done') render();
   }
   setInterval(flush, 30000);
   window.addEventListener('online', flush);

@@ -121,15 +121,3 @@ h3{font-size:1.05rem;margin:0 0 8px}
 .actions.center{justify-content:center}
 .big-timer{font-size:4.5rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:2px;margin:6px 0 10px;color:var(--c-dark)}
 .btn.armed{background:var(--err)!important;border-color:var(--err);color:#fff!important;text-decoration:none}
-details.exp{padding:14px 20px}
-details.exp>summary{cursor:pointer;color:var(--mut);font-weight:600;font-size:.92rem}
-details.exp[open]>summary{margin-bottom:12px}
-details.exp .klist dt{flex:0 0 7em}
-details.exp select{font:inherit;padding:2px 6px;border:1px solid var(--bd);border-radius:6px}
-details.log{margin-top:12px}
-details.log summary{cursor:pointer;color:var(--mut);font-size:.9rem}
-.tbl{border-collapse:collapse;width:100%;margin-top:12px;font-size:.88rem}
-.tbl th,.tbl td{border-bottom:1px solid var(--bd);padding:5px 8px;text-align:left;vertical-align:top}
-.tbl th{background:#f9fafb;font-weight:600}
-.cid{display:inline-block;min-width:1.8em;text-align:center;background:#e0e7ff;color:#3730a3;border-radius:5px;padding:0 6px;font-weight:700}
-.alerts{background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:.9rem;color:#991b1b}
