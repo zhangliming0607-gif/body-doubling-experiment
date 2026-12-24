@@ -2,7 +2,7 @@
 window.EXP_CONFIG = {
   // Google Apps Script ウェブアプリのURL（/exec で終わるもの）。
   // 空のままだと、データはサーバーに送信されず、ブラウザに保存 → 最後に JSON / CSV ダウンロードで回収する方式になります。
-  endpoint: "",
+  endpoint: "https://script.google.com/macros/s/AKfycbzOMoC8sIgCkUvt-__-A_ROJjSU6LEzx_yPaBig23C4R-pFFfHFD9IiYjU_UlBdAwOh7g/exec",
 
   title: "Body Doubling 実験",
 
