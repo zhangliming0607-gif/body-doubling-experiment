@@ -173,7 +173,7 @@
   vid.addEventListener('contextmenu', e => e.preventDefault());
   const aud = { work: new Audio(), rain: new Audio(), check: new Audio() };
   Object.keys(aud).forEach(k => { aud[k].preload = 'auto'; });
-  aud.rain.loop = true; aud.check.loop = true; aud.work.loop = !!CFG.loopVideo;
+  aud.rain.loop = true; aud.check.loop = false; // 音量確認音は1回再生して止まる（ループしない） aud.work.loop = !!CFG.loopVideo;
   const elFor = k => (k === 'video' ? vid : aud[k]);
   const M = { video: {}, work: {}, rain: {}, check: {} };
   const MEDIA_LABEL = { video: '映像', work: '作業音', rain: '雨音', check: '音量確認用の音声' };
@@ -471,6 +471,7 @@
     v.history.push({ at: iso(), action: 'open', slider: slider }); save();
     function settle() { if (playStart !== null) { v.listenSec = Math.round((v.listenSec + (performance.now() - playStart) / 1000) * 10) / 10; playStart = null; save(); } }
     function stop() { settle(); stopAll(); playing = false; btn.textContent = '▶ 再生'; }
+    aud.check.onended = () => { if (playing) { stop(); v.history.push({ at: iso(), action: 'ended', slider: slider }); save(); } };
     btn.onclick = () => {
       if (playing) return stop();
       ensureAudio(); stopAll();

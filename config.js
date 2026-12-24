@@ -31,8 +31,8 @@ window.EXP_CONFIG = {
   gains: { work: 1.0, rain: 0.331, prompt: 1.0, check: 1.0 },
   // 音量スライダーの初期値（0〜100）
   volumeInitial: 50,
-  // 映像が作業時間より短い場合に先頭からループするか
-  loopVideo: true,
+  // 映像・作業音を先頭からループするか（映像 918.8 秒 > 作業時間 900 秒なので不要。作業音と映像の対応を保つためオフ）
+  loopVideo: false,
 
   // ===== 実験条件 =====
   conditions: {
