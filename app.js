@@ -100,7 +100,12 @@
     return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
   }
   const volToGain = v => Math.round(Math.pow(Math.max(0, Math.min(100, v)) / 100, 2) * 10000) / 10000;
-  const workSec = () => (S.fast ? CFG.fastTest.workSec : CFG.workSec);
+  // workSec: "video" なら映像の長さ（読み込み前は workSecFallback）
+  const workSec = () => {
+    if (S.fast) return CFG.fastTest.workSec;
+    if (CFG.workSec === 'video') return (!S.demo && isFinite(vid.duration) && vid.duration > 0) ? vid.duration : CFG.workSecFallback;
+    return CFG.workSec;
+  };
   const breakSec = () => (S.fast ? CFG.fastTest.breakSec : CFG.breakSec);
   const condLabel = c => (CFG.conditions[c] ? '作業音 ' + (CFG.conditions[c].work ? 'ON' : 'OFF') + '・雨音 ' + (CFG.conditions[c].rain ? 'ON' : 'OFF') : '');
   const curRun = () => { const r = S.runs[S.runs.length - 1]; return r && r.status === 'running' ? r : null; };
@@ -713,7 +718,12 @@
         elapsed += (t - lastT) / 1000;
         const r = curRun(); if (r) r.actualWorkSec = Math.round(elapsed * 10) / 10;
         if (t - lastSave > 5000) { lastSave = t; save(); }
-        if (elapsed >= workSec() && !ending) finishRun('completed', elapsed, workSec() + ' 秒経過で自動終了');
+        if (elapsed >= workSec() && !ending) finishRun('completed', elapsed, Math.round(workSec() * 10) / 10 + ' 秒経過で自動終了');
+      }
+      // 映像が最後まで再生されたら終了（作業時間 = 映像の長さ）
+      if (S.phase === 'working' && !S.fast && !S.demo && vid.ended && !ending) {
+        elapsed = Math.max(elapsed, vid.duration || 0); const r = curRun(); if (r) r.actualWorkSec = Math.round(elapsed * 10) / 10;
+        finishRun('completed', elapsed, '映像の最後まで再生して自動終了');
       }
       if (S.phase === 'break' && S.breakEndMs && Date.now() >= S.breakEndMs) {
         S.phase = 'ready'; S.breakEndMs = null; logEv('break_end', '休憩終了'); save(); render();

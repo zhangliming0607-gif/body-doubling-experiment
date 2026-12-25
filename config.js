@@ -7,7 +7,9 @@ window.EXP_CONFIG = {
   title: "Body Doubling 実験",
 
   // 時間（秒）
-  workSec: 15 * 60,   // 1条件の作業時間
+  // 1条件の作業時間。"video" = 映像の長さ（12月24日(1)：918.8 秒 ≒ 15分19秒）を最後まで再生して終了
+  workSec: "video",
+  workSecFallback: 918.8, // 映像の長さが取得できない場合
   breakSec: 5 * 60,   // 条件間の休憩
   // ?debug=1 で「時間短縮テスト」をオンにしたときの時間
   fastTest: { workSec: 20, breakSec: 10 },
@@ -19,7 +21,7 @@ window.EXP_CONFIG = {
     // 作業音： "video" = 映像ファイル自身の音声トラックを作業音として使う
     //          別ファイルの場合はパスを書く（映像と同じ長さにすること。映像に同期して再生される）
     workSound: "media/work.mp3",   // 作業音（元：作業音.mp3、918.8 秒、提示音なし）
-    rainSound: "media/rain.m4a",   // 雨音（元：Calm_rain.wav 600秒 → クロスフェードでループして映像と同じ 901 秒に）
+    rainSound: "media/rain.m4a",   // 雨音（元：Calm_rain.wav 600秒 → クロスフェードでループして 920 秒に（映像 918.8 秒より少し長い））
     // 音量確認用の音声：条件D（作業音＋雨音＋提示音）と同じミックスを書き出した60秒（映像の10〜70秒、5秒目付近に提示音）
     //   ※ gains を変えた場合は作り直すこと。空にすると「作業音＋雨音」をその場で再生して確認する
     volumeCheck: "media/volume_check.m4a"
@@ -31,7 +33,7 @@ window.EXP_CONFIG = {
   gains: { work: 1.0, rain: 0.331, prompt: 1.0, check: 1.0 },
   // 音量スライダーの初期値（0〜100）
   volumeInitial: 50,
-  // 映像・作業音を先頭からループするか（映像 918.8 秒 > 作業時間 900 秒なので不要。作業音と映像の対応を保つためオフ）
+  // 映像・作業音を先頭からループするか（作業時間 = 映像の長さなので不要。作業音と映像の対応を保つためオフ）
   loopVideo: false,
 
   // ===== 実験条件 =====
